@@ -94,11 +94,10 @@ def prepare_data():
 
     return mnist_train, mnist_val, mnist_test
 
-  train, val, test = prepare_data()
+train, val, test = prepare_data()
   
-  train_loader, val_loader, test_loader = DataLoader(train, batch_size=64), DataLoader(val, batch_size=64), DataLoader(test, batch_size=64)
+train_loader, val_loader, test_loader = DataLoader(train, batch_size=64), DataLoader(val, batch_size=64), DataLoader(test, batch_size=64)
   
-  from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 model = LightningMNIST(lr_rate=1e-3)
 
 early_stopping = EarlyStopping(monitor="val_loss", min_delta=0.00, patience=3, verbose=False, mode="min")
