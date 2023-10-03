@@ -1,4 +1,4 @@
-# Removeduplicates from a list while preserving order
+# Remove duplicates from a list while preserving order
 def f7(seq):
     seen = set()
     seen_add = seen.add
