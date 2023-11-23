@@ -1,0 +1,105 @@
+<html>
+
+<head>
+
+    <!-- seo related -->
+    <title>Chatbot PTIT</title>
+
+    <!-- meta related -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+
+    <!-- vendor css & style files -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css?family=Josefin+Sans:300|Open+Sans:300|Oxygen|Material+Icons"
+          rel="stylesheet">
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.6/css/bootstrap.min.css">
+
+    <!-- custom css -->
+    <link rel="stylesheet" type="text/css" href="static/main.css">
+    {% load static %}
+    <link rel="icon" href="{% static 'ptit.ico' %}"/>
+
+</head>
+
+<body>
+<div class="container">
+    <img class="img-fluid mx-auto"
+         src="{{image_url}}" alt="PNG_Image"
+         id="image-display"
+         style="width: 150px; height: 150px; background-color: transparent; position: fixed; top: auto;
+         bottom: 50px; right: 200px; left: auto;"
+    >
+
+    <div class="row padded_row">
+
+        <!--         right side content-->
+        <div class="col-md-7">
+
+            <div class="chat_window">
+                {%csrf_token%}
+                <div class="top_menu">
+                    <div class="title">Chatbot PTIT</div>
+                </div>
+
+                <!--                 dynamically rendered-->
+                <ul class="messages"></ul>
+                <!-- input -->
+                <div class="bottom_wrapper">
+                    <input id="msg_input" placeholder="Say Hello to begin chat"/>
+                    <div id="send_button" class="app_button_1">Send</div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!--         left side content-->
+        <div class="col-md-5">
+            <div class="chat_window">
+
+                <div class="top_menu">
+                    <div class="title">Danh Sách Thành Viên Nhóm 7</div>
+                </div>
+
+                <!-- help container -->
+                <div class="panel-group" id="accordion">
+
+                    <!-- help - 1 -->
+                    <div class="panel panel-default">
+                        <div id="collapse1" class="panel-collapse collapse in">
+                            <h4 class="panel-body">
+                                Bùi Thị Xuyến - B21DCCN808
+                            </h4>
+                            <h4 class="panel-body">
+                                Phạm Ngọc Thắng - B21DCCN672
+                            </h4>
+                            <h4 class="panel-body">
+                                Đặng Nguyệt Minh - B21DCCN520
+                            </h4>
+                            <h4 class="panel-body">
+                                Đặng Thị Hồng Ngát - B21DCCN564
+                            </h4>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- vendor script files -->
+<script src="https://code.jquery.com/jquery-2.2.4.min.js"></script>
+<script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.6/js/bootstrap.min.js">
+</script>
+
+<!-- custom scripts -->
+<script src="static/index.js"></script>
+</body>
+
+</html>
