@@ -78,7 +78,7 @@ class ScaleDotProductAttention(nn.Module):
         score = (q @ k_t) / mt.sqrt(d_model)  # batch, head, seq_len, seq_len
 
         if mask is not None:
-            score = score.masked_fill(mask == 0, -10000)
+            score = score.masked_fill(mask == 0, float("-inf"))
 
         score = self.softmax(score)
 
@@ -253,6 +253,58 @@ class Decoder(nn.Module):
         return outputs
 
 
+class RelativeAttention(nn.Module):
+    def __init__(self, args):
+        super().__init__()
+        self.args = args
+
+        self.d_tensor = args.d_model // args.num_heads
+        self.wq = nn.Linear(args.d_model, args.d_model)
+        self.wk = nn.Linear(args.d_model, args.d_model)
+        self.wv = nn.Linear(args.d_model, args.d_model)
+
+        self.activation = nn.Softmax(dim=-1)
+        self.dropout = nn.Dropout(p=args.dropout_rate)
+
+        self.Er = nn.Parameter(torch.randn(args.max_seq_len, self.d_tensor))
+        self.register_buffer(
+            "mask",
+            torch.tril(torch.ones(args.max_seq_len, args.max_seq_len))
+            .unsqueeze(0).unsqueeze(0)
+        )
+
+    def forward(self, x):
+        batch_size, seq_len, d_model = x.size()
+
+        q = self.wq(x).reshape(batch_size, seq_len, self.args.num_heads, -1).transpose(1, 2)
+        # batch_size, num_heads, seq_len, d_tensor
+
+        k = self.wk(x).reshape(batch_size, seq_len, self.args.num_heads, -1).permute(0, 2, 3, 1)
+        # batch_size, num_heads, d_tensor, seq_len
+
+        v = self.wv(x).reshape(batch_size, seq_len, self.args.num_heads, -1).transpose(1, 2)
+        # batch_size, num_heads, seq_len, d_tensor
+
+        start = self.args.max_seq_len - seq_len
+        Er_t = self.Er[start:, :].transpose(0, 1)  # d_tensor, seq_len
+
+        QEr = torch.matmul(q, Er_t)  # batch_size, num_heads, seq_len, seq_len
+        Srel = QEr.transpose(3, 2)  # batch_size, num_heads, seq_len, seq_len
+
+        QK_t = torch.matmul(q, k)  # batch_size, num_heads, seq_len, seq_len
+
+        attn = (QK_t + Srel) / mt.sqrt(q.size(-1))
+        mask = self.mask[:, :, :seq_len, : seq_len]  # batch_size, num_heads, seq_len, seq_len
+
+        attn = attn.masked_fill(mask == 0, float("-inf"))
+        attn = self.activation(attn)
+
+        output = torch.matmul(attn, v)  # batch_size, num_heads, seq_len, d_tensor
+        output = output.reshape(batch_size, seq_len, -1)  # batch_size, seq_len, d_model
+
+        return output
+
+
 class Transformers(nn.Module):
     def __init__(self, args, tokenizer: PreTrainedTokenizer):
         super().__init__()
@@ -294,31 +346,34 @@ class Transformers(nn.Module):
 
         return mask
 
+    if __name__ == '__main__':
+        from pyvi.ViTokenizer import tokenize
+        from transformers import AutoTokenizer
 
-if __name__ == '__main__':
-    from pyvi.ViTokenizer import tokenize
-    from transformers import AutoTokenizer
+        parser = argparse.ArgumentParser()
+        parser.add_argument('--eps', type=float, default=1e-12)
+        parser.add_argument('--d_model', type=int, default=512)
+        parser.add_argument('--num_heads', type=int, default=4)
+        parser.add_argument('--num_layers', type=int, default=12)
+        parser.add_argument('--max_seq_len', type=int, default=64)
+        parser.add_argument('--hidden_size', type=int, default=512)
+        parser.add_argument('--dropout_rate', type=float, default=0.1)
+        parser.add_argument('--train_batch_size', type=int, default=1024)
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--eps', type=float, default=1e-12)
-    parser.add_argument('--d_model', type=int, default=512)
-    parser.add_argument('--num_heads', type=int, default=4)
-    parser.add_argument('--num_layers', type=int, default=12)
-    parser.add_argument('--max_seq_len', type=int, default=64)
-    parser.add_argument('--hidden_size', type=int, default=512)
-    parser.add_argument('--dropout_rate', type=float, default=0.1)
+        args = parser.parse_args()
+        args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-    args = parser.parse_args()
-    args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        # text = tokenize('trường đại học Bách Khoa Hà Nội')
 
-    text = tokenize('trường đại học Bách Khoa Hà Nội')
+        # tokenizer = AutoTokenizer.from_pretrained('VoVanPhuc/sup-SimCSE-VietNamese-phobert-base')
+        #
+        # inputs = tokenizer(text, max_length=args.max_seq_len, truncation=True, padding=True, return_tensors='pt')
+        #
+        # model = Transformers(args=args, tokenizer=tokenizer).to(args.device)
 
-    tokenizer = AutoTokenizer.from_pretrained('VoVanPhuc/sup-SimCSE-VietNamese-phobert-base')
-
-    inputs = tokenizer(text, max_length=args.max_seq_len, truncation=True, padding=True, return_tensors='pt')
-
-    model = Transformers(args=args, tokenizer=tokenizer).to(args.device)
-
-    src = inputs['input_ids'].to(args.device)
-
-    print(model(src, src))
+        # src = inputs['input_ids'].to(args.device)
+        #
+        # print(model(src, src))
+        x = torch.randn(args.train_batch_size, args.max_seq_len, args.d_model)
+        model = RelativeAttention(args)
+        print(model(x))
