@@ -78,7 +78,7 @@ class ScaleDotProductAttention(nn.Module):
         score = (q @ k_t) / mt.sqrt(d_model)  # batch, head, seq_len, seq_len
 
         if mask is not None:
-            score = score.masked_fill(mask == 0, float("-inf"))
+            score = score.masked_fill(mask == 0, -10000)
 
         score = self.softmax(score)
 
@@ -314,66 +314,62 @@ class Transformers(nn.Module):
         self.decoder = Decoder(args=args, tokenizer=tokenizer)
 
     def forward(self, src, trg):
-        src_mask = self.make_pad_mask(src, src)
+        src_mask = self.make_src_mask(src)
 
-        src_trg_mask = self.make_pad_mask(trg, src)
-
-        trg_mask = self.make_pad_mask(trg, trg) * self.no_peak_mask(trg)
+        trg_mask = self.make_trg_mask(trg)
 
         enc_src = self.encoder(src, src_mask)
 
-        outputs = self.decoder(trg, enc_src, trg_mask, src_trg_mask)
+        outputs = self.decoder(trg, enc_src, trg_mask, src_mask)
 
         return outputs
 
-    def make_pad_mask(self, q, k):
-        seq_len = q.size(1)
+    def make_src_mask(self, src):
+        src_mask = (src != self.args.pad_token_id).unsqueeze(1).unsqueeze(2)
 
-        k = k.ne(self.tokenizer.pad_token_id).unsqueeze(1).unsqueeze(2)  # batch_size, 1, 1, seq_len
-        k = k.repeat(1, 1, seq_len, 1)  # batch_size, 1, seq_len, seq_len
+        return src_mask
 
-        q = q.ne(self.tokenizer.pad_token_id).unsqueeze(1).unsqueeze(3)  # batch_size, 1, seq_len,1
-        q = q.repeat(1, 1, 1, seq_len)  # batch_size, 1, seq_len, seq_len
+    def make_trg_mask(self, trg):
+        trg_len = trg.size(1)
 
-        mask = k & q
+        trg_pad_mask = (trg != self.args.pad_token_id).unsqueeze(1).unsqueeze(3)
+        trg_sub_mask = torch.tril(torch.ones(trg_len, trg_len)).type(torch.ByteTensor).to(self.args.device)
 
-        return mask
+        trg_mask = trg_pad_mask & trg_sub_mask
 
-    def no_peak_mask(self, q):
-        seq_len = q.size(1)
+        return trg_mask
 
-        mask = torch.tril(torch.ones(seq_len, seq_len)).type(torch.BoolTensor).to(self.args.device)
 
-        return mask
+if __name__ == '__main__':
+    from pyvi.ViTokenizer import tokenize
+    from transformers import AutoTokenizer
 
-    if __name__ == '__main__':
-        from pyvi.ViTokenizer import tokenize
-        from transformers import AutoTokenizer
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--eps', type=float, default=1e-12)
+    parser.add_argument('--d_model', type=int, default=512)
+    parser.add_argument('--num_heads', type=int, default=4)
+    parser.add_argument('--num_layers', type=int, default=12)
+    parser.add_argument('--max_seq_len', type=int, default=64)
+    parser.add_argument('--hidden_size', type=int, default=512)
+    parser.add_argument('--dropout_rate', type=float, default=0.1)
+    parser.add_argument('--train_batch_size', type=int, default=1024)
 
-        parser = argparse.ArgumentParser()
-        parser.add_argument('--eps', type=float, default=1e-12)
-        parser.add_argument('--d_model', type=int, default=512)
-        parser.add_argument('--num_heads', type=int, default=4)
-        parser.add_argument('--num_layers', type=int, default=12)
-        parser.add_argument('--max_seq_len', type=int, default=64)
-        parser.add_argument('--hidden_size', type=int, default=512)
-        parser.add_argument('--dropout_rate', type=float, default=0.1)
-        parser.add_argument('--train_batch_size', type=int, default=1024)
+    args = parser.parse_args()
+    args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-        args = parser.parse_args()
-        args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    text = tokenize('trường đại học Bách Khoa Hà Nội')
 
-        # text = tokenize('trường đại học Bách Khoa Hà Nội')
+    tokenizer = AutoTokenizer.from_pretrained('VoVanPhuc/sup-SimCSE-VietNamese-phobert-base')
 
-        # tokenizer = AutoTokenizer.from_pretrained('VoVanPhuc/sup-SimCSE-VietNamese-phobert-base')
-        #
-        # inputs = tokenizer(text, max_length=args.max_seq_len, truncation=True, padding=True, return_tensors='pt')
-        #
-        # model = Transformers(args=args, tokenizer=tokenizer).to(args.device)
+    args.pad_token_id = tokenizer.pad_token_id
 
-        # src = inputs['input_ids'].to(args.device)
-        #
-        # print(model(src, src))
-        x = torch.randn(args.train_batch_size, args.max_seq_len, args.d_model)
-        model = RelativeAttention(args)
-        print(model(x))
+    inputs = tokenizer(text, max_length=args.max_seq_len, truncation=True, padding=True, return_tensors='pt')
+
+    model = Transformers(args=args, tokenizer=tokenizer).to(args.device)
+
+    src = inputs['input_ids'].to(args.device)
+    padding = torch.tensor([[tokenizer.pad_token_id, tokenizer.pad_token_id, tokenizer.pad_token_id]],
+                           device=args.device)
+    src = torch.concat((src, padding), dim=1)
+
+    print(model(src, src))
